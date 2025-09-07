@@ -1,0 +1,33 @@
+// TriggerAnimationToolWrapper.cs
+// v1.00 09/03/2025 15:47
+// Wrapper to bridge TriggerAnimationTool into MCP Unity registration system
+
+using System;
+using System.Threading.Tasks;
+using Newtonsoft.Json.Linq;
+using McpUnity.Tools;
+
+namespace Assets.Scripts.MCP.Tools
+{
+    /// <summary>
+    /// Wrapper class to bridge TriggerAnimationTool into the MCP Unity registration system
+    /// </summary>
+    public class TriggerAnimationToolWrapper : McpToolBase
+    {
+        private TriggerAnimationTool _actualTool;
+
+        public TriggerAnimationToolWrapper()
+        {
+            _actualTool = new TriggerAnimationTool();
+            Name = "trigger_animation";
+            Description = "Control Unity Animator states and transitions - trigger astronaut animations for task execution, movement, and interaction states";
+            IsAsync = true;
+        }
+
+        public override void ExecuteAsync(JObject parameters, TaskCompletionSource<JObject> tcs)
+        {
+            // Simply delegate to the actual tool
+            _actualTool.ExecuteAsync(parameters, tcs);
+        }
+    }
+}

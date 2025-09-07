@@ -1,0 +1,13 @@
+# Exclude only build artifacts and logs
+Server~/node_modules/
+*.log
+*.tmp
+
+# Exclude backup files but keep working versions
+*.backup
+*.backup.*
+*.REMOVED
+*.original
+
+# Keep ALL .meta files for proper Unity restoration
+# Keep Server~ source files but exclude heavy dependencies

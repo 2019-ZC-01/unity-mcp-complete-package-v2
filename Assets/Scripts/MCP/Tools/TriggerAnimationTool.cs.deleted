@@ -1,0 +1,187 @@
+// TriggerAnimationTool.cs
+// v1.00 09/03/2025 15:47
+// Controls Unity Animator states and transitions for astronaut characters
+// Triggers animation states, sets parameters, and manages character animation flow
+
+using System;
+using System.Threading.Tasks;
+using UnityEngine;
+using UnityEditor;
+using Newtonsoft.Json.Linq;
+using McpUnity.Tools;
+
+namespace Assets.Scripts.MCP.Tools
+{
+    /// <summary>
+    /// Main implementation of trigger_animation tool
+    /// </summary>
+    public class TriggerAnimationTool : McpToolBase
+    {
+        public TriggerAnimationTool()
+        {
+            Name = "trigger_animation";
+            Description = "Control Unity Animator states and transitions - trigger astronaut animations for task execution, movement, and interaction states";
+            IsAsync = true;
+        }
+
+        public override void ExecuteAsync(JObject parameters, TaskCompletionSource<JObject> tcs)
+        {
+            try
+            {
+                Debug.Log($"[{GetType().Name}] Executing with parameters: {parameters}");
+                
+                // Validation
+                var validationResult = ValidateParameters(parameters);
+                if (!validationResult.IsValid)
+                {
+                    tcs.TrySetResult(CreateErrorResult(validationResult.ErrorMessage));
+                    return;
+                }
+
+                // Execute on main thread for Unity operations
+                EditorApplication.delayCall += () =>
+                {
+                    try
+                    {
+                        var result = PerformOperation(parameters);
+                        tcs.TrySetResult(CreateSuccessResult(result));
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.LogError($"[{GetType().Name}] Operation failed: {ex.Message}");
+                        tcs.TrySetResult(CreateErrorResult(ex.Message));
+                    }
+                };
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError($"[{GetType().Name}] ExecuteAsync failed: {ex.Message}");
+                tcs.TrySetResult(CreateErrorResult(ex.Message));
+            }
+        }
+
+        private ValidationResult ValidateParameters(JObject parameters)
+        {
+            if (parameters == null)
+                return new ValidationResult(false, "Parameters cannot be null");
+            
+            // Check required parameters
+            if (!parameters.ContainsKey("animatorObject"))
+                return new ValidationResult(false, "Required parameter 'animatorObject' is missing");
+                
+            if (!parameters.ContainsKey("animationState"))
+                return new ValidationResult(false, "Required parameter 'animationState' is missing");
+            
+            return new ValidationResult(true);
+        }
+
+        private JObject PerformOperation(JObject parameters)
+        {
+            var animatorObjectName = parameters["animatorObject"].ToString();
+            var animationState = parameters["animationState"].ToString();
+            
+            // Find the target GameObject
+            var targetObject = GameObject.Find(animatorObjectName);
+            if (targetObject == null)
+            {
+                throw new ArgumentException($"GameObject '{animatorObjectName}' not found in scene");
+            }
+            
+            // Get the Animator component
+            var animator = targetObject.GetComponent<Animator>();
+            if (animator == null)
+            {
+                throw new ArgumentException($"GameObject '{animatorObjectName}' does not have an Animator component");
+            }
+            
+            // Handle animation parameters if provided
+            if (parameters.ContainsKey("parameters"))
+            {
+                var animParams = parameters["parameters"] as JObject;
+                if (animParams != null)
+                {
+                    foreach (var param in animParams)
+                    {
+                        var paramName = param.Key;
+                        var paramValue = param.Value;
+                        
+                        // Set different parameter types
+                        if (paramValue.Type == JTokenType.Boolean)
+                        {
+                            animator.SetBool(paramName, paramValue.Value<bool>());
+                        }
+                        else if (paramValue.Type == JTokenType.Integer)
+                        {
+                            animator.SetInteger(paramName, paramValue.Value<int>());
+                        }
+                        else if (paramValue.Type == JTokenType.Float)
+                        {
+                            animator.SetFloat(paramName, paramValue.Value<float>());
+                        }
+                        else if (paramValue.Type == JTokenType.String)
+                        {
+                            animator.SetTrigger(paramValue.Value<string>());
+                        }
+                    }
+                }
+            }
+            
+            // Trigger the animation state or trigger
+            if (animationState.Contains("Trigger"))
+            {
+                animator.SetTrigger(animationState);
+            }
+            else
+            {
+                // For direct state changes, we need the hash
+                var stateHash = Animator.StringToHash(animationState);
+                animator.Play(stateHash);
+            }
+            
+            var result = new JObject
+            {
+                ["animatorObject"] = animatorObjectName,
+                ["animationState"] = animationState,
+                ["currentState"] = animator.GetCurrentAnimatorStateInfo(0).IsName(animationState),
+                ["isPlaying"] = animator.GetCurrentAnimatorStateInfo(0).normalizedTime > 0f,
+                ["status"] = "Animation triggered successfully"
+            };
+            
+            return result;
+        }
+
+        private JObject CreateSuccessResult(object data)
+        {
+            return new JObject
+            {
+                ["success"] = true,
+                ["tool"] = Name,
+                ["timestamp"] = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
+                ["data"] = JToken.FromObject(data)
+            };
+        }
+
+        private JObject CreateErrorResult(string error)
+        {
+            return new JObject
+            {
+                ["success"] = false,
+                ["tool"] = Name,
+                ["timestamp"] = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"),
+                ["error"] = error
+            };
+        }
+
+        private class ValidationResult
+        {
+            public bool IsValid { get; }
+            public string ErrorMessage { get; }
+            
+            public ValidationResult(bool isValid, string errorMessage = null)
+            {
+                IsValid = isValid;
+                ErrorMessage = errorMessage;
+            }
+        }
+    }
+}
